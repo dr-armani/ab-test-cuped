@@ -1,76 +1,42 @@
-# A/B test with CUPED variance reduction
+# A/B test with CUPED
 
-`ab_test_cuped.ipynb` simulates an A/B test on revenue and shows how CUPED (Controlled-experiment Using Pre-Experiment Data) cuts variance by using pre-period revenue as a covariate. It then tests 6 metrics with multiple-testing correction. Every number below comes from the executed notebook (seed 42).
+`ab_test_cuped.ipynb` simulates an A/B test on revenue and shows how CUPED cuts variance by adjusting each metric for pre-period revenue. It then tests 6 metrics with multiple-testing correction. Every line of code has a comment, and every number below comes from the executed notebook (seed 42).
 
-## Requirements and how to run
-
-Python 3 with numpy, scipy (≥ 1.11, for `confidence_interval`), statsmodels, pandas, matplotlib.
+## Run
 
 ```bash
 pip install numpy scipy statsmodels pandas matplotlib jupyter
 jupyter nbconvert --to notebook --execute --inplace ab_test_cuped.ipynb
 ```
 
-The notebook was executed with scipy 1.18.1 and statsmodels 0.15.0.
+This needs scipy 1.11 or later. It was run with scipy 1.18.1 and statsmodels 0.15.0.
 
-## Simulation design
+## What it does
 
-| Item | Setting |
-|---|---|
-| Sample size | n = 10,000 per arm |
-| Covariate X | Pre-period revenue, LogNormal(μ=3, σ=1) |
-| Metric Y | Same LogNormal(3, 1) marginal, Gaussian copula with X |
-| Treatment effect | Treatment Y = control-process Y × 1.05 (+5% lift). True difference = 0.05·e^{3.5} ≈ 1.656 |
-| Null metrics | null_1 … null_5, same construction as Y, no effect |
-| Seed | `np.random.default_rng(42)` |
-
-**Copula calibration.** For two LogNormal(μ, σ) variables whose latent normals have correlation r, Pearson corr = (e^{rσ²} − 1)/(e^{σ²} − 1). A latent r = 0.6 would give only 0.478. The notebook solves for r so that Pearson corr = 0.6: r = ln(1 + 0.6·(e − 1)) = **0.7085**.
-
-Realized Pearson correlations with X:
-
-| Metric | Control | Treatment |
-|---|---|---|
-| Y | 0.6076 | 0.5947 |
-| null_1 | 0.5888 | 0.5948 |
-| null_2 | 0.5885 | 0.6061 |
-| null_3 | 0.6170 | 0.5870 |
-| null_4 | 0.5937 | 0.6335 |
-| null_5 | 0.5915 | 0.5514 |
-
-## Method
-
-1. **Naive test.** Welch t-test (`scipy.stats.ttest_ind`, `equal_var=False`) on Y: difference, 95% CI, p-value.
-2. **CUPED.** θ = Cov(Y, X)/Var(X) pooled across both arms; Y_adj = Y − θ·(X − mean(X)), using the pooled mean of X. Welch t-test re-run on Y_adj.
-3. **Variance comparison.** Variance, SE and CI width, naive vs CUPED, compared with the theoretical ratio 1 − ρ² = 0.64.
-4. **Multiple metrics.** Naive and CUPED t-tests on all 6 metrics. Bonferroni and Benjamini–Hochberg (`statsmodels.stats.multitest.multipletests`, α = 0.05) are applied to the **CUPED** p-values.
-5. **Power.** `statsmodels` `TTestIndPower` with effect size d = 0.05·mean(Y_control)/SD, where SD is the control-arm SD of Y (naive) or of Y_adj (CUPED).
+1. **Simulate** 10,000 users per arm:
+   - X is pre-period revenue, drawn from LogNormal(3, 1).
+   - Six metrics have the same LogNormal(3, 1) shape and a correlation of about 0.6 with X.
+   - Y gets a 5% lift in treatment. The 5 null metrics have no effect.
+2. **Check correlations.** Each realized correlation must be within 0.05 of 0.6. The notebook links X and the metrics through a hidden normal correlation of ln(1 + 0.6(e − 1)) = 0.7085, because 0.6 on that scale would give only 0.48 for LogNormal data.
+3. **Naive test.** Welch t-test on Y.
+4. **CUPED.** θ = Cov(Y, X)/Var(X), pooled over both arms. Then Y_adj = Y − θ(X − mean X), and the Welch t-test is re-run on Y_adj.
+5. **Precision.** Variance, SE and CI width for naive vs CUPED, compared with the theory 1 − 0.6² = 0.64.
+6. **All 6 metrics.** Naive and CUPED p-values for each metric. Bonferroni and BH corrections (α = 0.05) are applied to the CUPED p-values.
+7. **Plots.** (a) Y vs Y_adj histograms. (b) Sorted p-values with the Bonferroni and BH lines. (c) Power vs n per arm, with effect size = 5% of mean / SD.
 
 ## Results
 
-### Naive vs CUPED on Y
+| Test on Y | Difference | 95% CI | p |
+|---|---|---|---|
+| Naive | 1.077 | [−0.181, 2.334] | 0.0934 |
+| CUPED | 1.207 | [0.201, 2.212] | 0.0186 |
 
-| | Naive | CUPED |
-|---|---|---|
-| Difference | 1.0767 | 1.2065 |
-| 95% CI | [−0.181, 2.334] | [0.201, 2.212] |
-| p-value | 0.0934 | 0.0186 |
-| SE | 0.6417 | 0.5128 |
-
-θ = 0.6187.
-
-### Variance reduction vs theory (ρ = 0.6)
-
-| Quantity | Naive | CUPED | Ratio | Theory |
+| CUPED vs naive | Naive | CUPED | Ratio | Theory |
 |---|---|---|---|---|
-| Variance, control | 2033.88 | 1283.03 | 0.631 | 0.64 (−36%) |
-| Variance, treatment | 2083.46 | 1346.61 | 0.646 | 0.64 (−36%) |
-| SE of difference | 0.6417 | 0.5128 | 0.799 | 0.80 (−20%) |
-| CI width | 2.515 | 2.010 | 0.799 | 0.80 (−20%) |
-| n per arm for 80% power | 11,361 | 7,167 | 0.631 | 0.64 (−36%) |
-
-Power-curve effect sizes: d = 0.0372 (naive), 0.0468 (CUPED).
-
-### All 6 metrics (final table)
+| Variance (control) | 2034 | 1283 | 0.631 | 0.64 |
+| SE | 0.642 | 0.513 | 0.799 | 0.80 |
+| CI width | 2.515 | 2.010 | 0.799 | 0.80 |
+| Sample size needed | | | 0.631 | 0.64 |
 
 | Metric | True effect | Naive p | CUPED p | Bonferroni reject | BH reject |
 |---|---|---|---|---|---|
@@ -81,23 +47,13 @@ Power-curve effect sizes: d = 0.0372 (naive), 0.0468 (CUPED).
 | null_4 | 0 | 0.8430 | 0.6082 | False | False |
 | null_5 | 0 | 0.5632 | 0.3515 | False | False |
 
-### Plots
+**Asserts passed:**
+- All 12 correlations are within 0.05 of 0.6. They range from 0.551 to 0.634.
+- The CUPED variance ratio is 0.631, within 0.05 of 0.64.
 
-- **(a)** Histograms of control Y vs Y_adj: Y_adj is narrower and shifted, and can be negative.
-- **(b)** Sorted naive and CUPED p-values on a log scale, with the Bonferroni line α/m = 0.0083 and the BH line i/m·α.
-- **(c)** Power vs n per arm for naive and CUPED, with a reference line at 80% power.
+## Takeaways
 
-## Asserts
-
-| Check | Result |
-|---|---|
-| Realized corr(X, metric) within 0.05 of 0.6, all 6 metrics × 2 arms | Passed (range 0.5514–0.6335) |
-| CUPED variance ratio within 0.05 of 0.64, both arms | Passed (0.631, 0.646) |
-
-## Interpretation and caveats
-
-- The CUPED variance, SE and sample-size reductions match the theoretical 36% / 20% / 36% to within about 0.01.
-- CUPED makes Y significant on its own (p = 0.019 vs 0.093 naive). It does not survive correction: Bonferroni and BH both need p ≤ 0.0083 for the smallest of 6 p-values. The estimate (1.21) is below the true 1.66, so this seed gives a low draw.
-- No null metric is rejected under either correction.
-- The correlation margin is tight for null_5 in treatment (0.5514, vs the 0.55 limit). Heavy LogNormal tails make sample Pearson correlations noisy, so other seeds may fail this assert.
-- The data are simulated. In practice, X must be measured before randomization and must not be affected by treatment.
+- CUPED cut the variance by 37%, the SE by 20% and the needed sample size by 37%, close to the theory of 36%, 20% and 36%.
+- CUPED made Y significant on its own (p = 0.019 vs 0.093). It does not pass Bonferroni or BH, which both need p ≤ 0.0083 for the smallest of 6 p-values. The true difference is 0.05·e^3.5 ≈ 1.66, so this seed gives a low estimate.
+- No null metric is rejected.
+- The correlation for null_5 in treatment (0.551) is close to the 0.55 limit. Other seeds may fail that assert because LogNormal data make sample correlations noisy.
