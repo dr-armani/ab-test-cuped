@@ -1,36 +1,30 @@
-# Evaluating an AI agent change with CUPED, on real SWE-bench data
+# Counterfactual evaluation of an AI agent change, with CUPED, on real SWE-bench data
 
-`ab_test_cuped.ipynb` asks a real agent-eval question: **does switching GPT-5.2 to high reasoning effort make a coding agent better, and what does it cost?** It answers with an A/B test with and without CUPED. Every line of code has a comment, and every number below comes from the executed notebook (seed 42).
+`ab_test_cuped.ipynb` asks a real agent-eval question: **does switching GPT-5.2 to high reasoning effort make a coding agent better, and what does it cost?**
+
+Both agent configurations ran every task, so the data give **both potential outcomes for every task**. That means each task's own effect, the true average effect (ATE), and how well an A/B test would recover that truth can all be measured. Every line of code has a comment, and every number below comes from the executed notebook (seed 42).
 
 ## Data
 
-The data are the official per-task results from SWE-bench Verified: 500 real GitHub issues, each graded by running the repository's tests. The source is [github.com/swe-bench/experiments](https://github.com/swe-bench/experiments), pinned to commit `40f164d`. The notebook downloads the `per_instance_details.json` files at run time and keeps no copy in this repo. The source repo has no license file, so cite it if you reuse the results.
+The data are the official per-task results from SWE-bench Verified: 500 real GitHub issues, each graded by running the repository's tests. The source is [github.com/swe-bench/experiments](https://github.com/swe-bench/experiments), pinned to commit `40f164d`. The notebook downloads the files at run time and keeps no copy in this repo. The source repo has no license file.
 
 | Role | Run | Resolve rate | Mean cost | Mean API calls |
 |---|---|---|---|---|
-| v1 (control) | mini-SWE-agent v1.17.2 + GPT-5.2, default effort | 69.0% | $0.27 | 16.3 |
-| v2 (treatment) | same agent + GPT-5.2, high effort | 71.8% | $0.52 | 19.8 |
-| Covariate | 12 mini-SWE-agent runs from Aug–Nov 2025, all before the Dec 2025 test | | | |
+| v1, Y(0) | mini-SWE-agent v1.17.2 + GPT-5.2, default effort | 69.0% | $0.27 | 16.3 |
+| v2, Y(1) | same agent + GPT-5.2, high effort | 71.8% | $0.52 | 19.8 |
+| Covariate X | per-task average of the same metric over 12 mini-SWE-agent runs from Aug–Nov 2025, all before the test | | | |
 
-These averages are over all 500 tasks. v2 − v1 = +0.028 resolve rate, +$0.251 cost and +3.49 API calls, which match the true effects in the notebook.
+The metrics are `resolved` (0/1, primary), `cost` (USD) and `api_calls` (agent steps).
 
-**Metrics per task:**
-- `resolved` (0/1) is the primary metric.
-- `cost` (USD) and `api_calls` (agent steps) are guardrails.
+## Notebook steps
 
-**CUPED covariate:** the task's average of the same metric over the 12 earlier runs. This captures task difficulty and size, and v2 cannot affect it.
-
-**Ground truth:** both v1 and v2 ran all 500 tasks, so the true effect on this task pool is known exactly. That lets the notebook check its estimates against the truth.
-
-## Design
-
-The tasks are randomly split in half. v1's results are used for 250 tasks and v2's for the other 250, which mimics an A/B test where each task is run once. The notebook then:
-
-1. Runs a Welch t-test on `resolved` (naive), then CUPED: θ = Cov(Y, X)/Var(X) pooled over both groups, and Y_adj = Y − θ(X − mean X).
-2. Compares variance, SE and CI width with the theory 1 − ρ², where ρ is the realized correlation.
-3. Repeats the split 2,000 times to check that CUPED is unbiased and that its spread shrinks as the theory predicts.
-4. Tests all 3 metrics and applies Bonferroni and BH (α = 0.05) to the CUPED p-values.
-5. Draws three plots: (a) naive vs CUPED estimates over the 2,000 splits, (b) sorted p-values with the Bonferroni and BH lines, (c) power to detect the true gain vs tasks per version.
+1. **Potential outcomes.** Compute τ_i = Y_i(v2) − Y_i(v1) for every task, and the true ATE = mean τ.
+2. **Per-task effects.** Count which tasks v2 helps or hurts, and plot the distribution of the cost effect.
+3. **Heterogeneity.** Compute the effect within four task-difficulty groups (CATE), using quartiles of the pre-period solve rate.
+4. **One A/B test.** Randomly give 250 tasks to v1 and 250 to v2, so each task reveals only one potential outcome. Estimate the effect with Welch (naive) and with CUPED.
+5. **Randomization check.** Repeat step 4 2,000 times and measure each estimator's bias, SD, 95% CI coverage and power against the known truth.
+6. **Theory check.** Compare the simulated SDs with the exact randomization (Neyman) variance, S₀²/n₀ + S₁²/n₁ − S_τ²/N, which needs both potential outcomes.
+7. **Multiple testing.** Apply Bonferroni and BH (α = 0.05) to the CUPED p-values from the single A/B test.
 
 ## Run
 
@@ -39,51 +33,72 @@ pip install numpy scipy statsmodels pandas matplotlib jupyter
 jupyter nbconvert --to notebook --execute --inplace ab_test_cuped.ipynb
 ```
 
-This needs internet access to download the data, and scipy 1.11 or later. It was run with scipy 1.18.1 and statsmodels 0.15.0.
+This needs internet access and scipy 1.11 or later. It was run with scipy 1.18.1 and statsmodels 0.15.0, and takes about 15 seconds.
 
 ## Results
 
-Correlation with the pre-period covariate in the A/B sample: resolved 0.723, cost 0.552, api_calls 0.571.
+### Per-task effects (true ATE: +0.028 solve rate, +$0.251, +3.49 calls)
 
-**Resolve rate, v2 − v1, from one A/B split** (true effect +0.028)
+| | v2 fails | v2 solves |
+|---|---|---|
+| **v1 fails** | 121 | **34** (v2 helps) |
+| **v1 solves** | **20** (v2 hurts) | 325 |
 
-| | Estimate | 95% CI | p |
-|---|---|---|---|
-| Naive | 0.044 | [−0.037, 0.125] | 0.288 |
-| CUPED | 0.037 | [−0.020, 0.093] | 0.200 |
+High effort flips 54 tasks in total, 34 to solved and 20 to failed. The net gain is 14 tasks out of 500 (+2.8 points), so most of the change in which tasks get solved cancels out. v2 costs more on 84% of tasks, with a median extra cost of $0.115 per task.
 
-**Precision**
+### Heterogeneity by task difficulty (125 tasks per group)
 
-| | Naive | CUPED | Ratio | Theory |
+| Group | v1 solve rate | Effect on solve rate (± 95% CI) | Extra cost | Extra calls |
 |---|---|---|---|---|
-| Variance (this split) | | | 0.478 | 1 − 0.723² = 0.478 |
-| SE | 0.0414 | 0.0286 | 0.691 | 0.691 |
-| CI width | 0.162 | 0.112 | 0.69 | |
-| SD of estimates over 2,000 splits | 0.0389 | 0.0247 | 0.635 | 0.684 |
-| Mean estimate over 2,000 splits (truth 0.0280) | 0.0273 | 0.0277 | | |
-| Tasks per version for 80% power | 4,292 | 2,051 | 0.48 | |
+| hardest | 0.136 | +0.016 ± 0.063 | $0.404 | 5.29 |
+| hard | 0.728 | +0.056 ± 0.071 | $0.299 | 3.93 |
+| easy | 0.960 | +0.008 ± 0.042 | $0.191 | 3.35 |
+| easiest | 0.936 | +0.032 ± 0.049 | $0.108 | 1.40 |
 
-**All metrics** (Bonferroni and BH applied to the CUPED p-values)
+The extra cost rises clearly with difficulty. The solve-rate gain looks largest on "hard" tasks, but every group's CI includes zero, so this is not evidence of heterogeneity.
 
-| Metric | True effect | Naive est | CUPED est | Naive p | CUPED p | Bonferroni reject | BH reject |
+### 2,000 counterfactual A/B tests (250 vs 250) against the truth
+
+| Metric | Estimator | Bias | SD | 95% CI coverage | Power (α = 0.05) |
+|---|---|---|---|---|---|
+| resolved | naive | −0.0007 | 0.0389 | 95.8% | 9.0% |
+| resolved | CUPED | −0.0003 | 0.0247 | 97.0% | 13.2% |
+| cost | naive | +0.0012 | 0.0340 | 97.1% | 100% |
+| cost | CUPED | −0.0001 | 0.0245 | 98.0% | 100% |
+| api_calls | naive | +0.032 | 0.766 | 96.9% | 99.3% |
+| api_calls | CUPED | +0.019 | 0.586 | 97.9% | 100% |
+
+Exact Neyman SD vs simulated SD:
+
+| Metric | Naive: simulated / theory | CUPED: simulated / theory |
+|---|---|---|
+| resolved | 0.0389 / 0.0381 | 0.0247 / 0.0238 |
+| cost | 0.0340 / 0.0340 | 0.0245 / 0.0243 |
+| api_calls | 0.766 / 0.766 | 0.586 / 0.585 |
+
+### The single observed A/B test
+
+| Metric | True ATE | Naive est [95% CI] | CUPED est [95% CI] | Naive p | CUPED p | Bonferroni | BH |
 |---|---|---|---|---|---|---|---|
-| resolved | +0.028 | +0.044 | +0.037 | 0.288 | 0.200 | False | False |
-| cost ($) | +0.251 | +0.240 | +0.276 | 1.9e-09 | 5.9e-17 | True | True |
-| api_calls | +3.49 | +3.17 | +4.06 | 1.7e-04 | 3.4e-09 | True | True |
+| resolved | 0.028 | 0.044 [−0.037, 0.125] | 0.037 [−0.020, 0.093] | 0.288 | 0.200 | No | No |
+| cost | 0.251 | 0.240 [0.163, 0.317] | 0.276 [0.214, 0.338] | 1.9e-09 | 5.9e-17 | Yes | Yes |
+| api_calls | 3.49 | 3.17 [1.53, 4.81] | 4.06 [2.73, 5.38] | 1.7e-04 | 3.4e-09 | Yes | Yes |
 
 **Asserts passed:**
-- The single-split variance ratio matches 1 − ρ² within 0.05. This holds almost by construction, because θ is the least-squares slope.
-- The CUPED mean over 2,000 splits is within 0.005 of the truth.
-- The CUPED/naive SD ratio over 2,000 splits is within 0.05 of √(1 − ρ²), at 0.635 vs 0.684.
+- Net solved flips equal ATE × 500.
+- The simulated SDs match the Neyman SDs within 5% for both estimators and all 3 metrics. The largest gap is 3.8%, for resolved with CUPED.
+- Both estimators are unbiased, within 3 Monte Carlo SEs.
 
 ## Takeaways
 
-- **CUPED roughly halves the eval budget.** The pre-period difficulty score explains about half the task-to-task variance in success (ρ = 0.72). The CI shrinks by 31%, and 80% power needs about 2,050 tasks per version instead of about 4,300.
-- **The quality gain is real but too small for this benchmark.** High effort solves 2.8 points more tasks on the full pool. A 250-vs-250 A/B can't detect that, with or without CUPED, and even all 500 Verified tasks are far below the roughly 2,050 per version needed.
-- **The cost is clear.** High effort roughly doubles cost per task (+$0.25) and adds about 3.5 steps, and both are significant after Bonferroni and BH.
+- **CUPED is unbiased and much tighter.** Across 2,000 counterfactual A/B tests, both estimators center on the true ATE. CUPED's SD is 28–37% smaller.
+- **The Welch CI is conservative.** Coverage runs 96–98%, not 95%. Welch's SE ignores the −S_τ²/N term, the variance of the per-task effects, and that term can only be estimated when both potential outcomes are observed, as they are here.
+- **The quality gain is real but tiny relative to noise.** Even with CUPED, a 250-vs-250 test detects the +2.8-point gain only 13% of the time. Most of the gain is cancelled by tasks that high effort breaks (20 of the 54 flips).
+- **The cost effect is unambiguous.** It is detected in 100% of the simulated tests.
+- **For a real eval, use the paired design.** When both versions can run on every task, compare them on the same tasks. That is exactly what removes the task-difficulty noise that CUPED only partly removes.
 
 ## Caveats
 
-- **Assert margin:** the SD ratio over many splits (0.635) is smaller than the infinite-population theory (0.684), and the gap of 0.049 is just inside the 0.05 limit. With only 500 tasks, finite-population effects make CUPED do slightly better than the formula, so other seeds or task pools could fail this assert.
-- **Paired design:** in a real offline eval you would usually run both versions on every task. A paired comparison is more precise still. The A/B split is used here because it is the setting CUPED is designed for, such as online tests on live user tasks.
-- **Covariate runs:** the pre-period covariate mixes different models. It works because task difficulty is shared across agents.
+- The 2×2 flip table assumes one run per task per version. Agent runs are stochastic, so some flips are run-to-run noise, not effects of high effort.
+- The covariate averages runs from different models. It works because task difficulty is shared across agents.
+- Panel (d) uses the per-task SD implied by the simulated CUPED SD, so its power is approximate.
