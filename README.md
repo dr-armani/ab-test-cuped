@@ -91,7 +91,7 @@ Exact Neyman SD vs simulated SD:
 
 ## Takeaways
 
-- **CUPED is unbiased and much tighter.** Across 2,000 counterfactual A/B tests, both estimators center on the true ATE. CUPED's SD is 28–37% smaller.
+- **CUPED is unbiased and much tighter.** Across 2,000 counterfactual A/B tests, both estimators center on the true ATE. CUPED's SD is 24–37% smaller.
 - **The Welch CI is conservative.** Coverage runs 96–98%, not 95%. Welch's SE ignores the −S_τ²/N term, the variance of the per-task effects, and that term can only be estimated when both potential outcomes are observed, as they are here.
 - **The quality gain is real but tiny relative to noise.** Even with CUPED, a 250-vs-250 test detects the +2.8-point gain only 13% of the time. Most of the gain is cancelled by tasks that high effort breaks (20 of the 54 flips).
 - **The cost effect is unambiguous.** It is detected in 100% of the simulated tests.
