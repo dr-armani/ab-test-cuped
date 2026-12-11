@@ -8,11 +8,11 @@ The data are the official per-task results from SWE-bench Verified: 500 real Git
 
 | Role | Run | Resolve rate | Mean cost | Mean API calls |
 |---|---|---|---|---|
-| v1 (control) | mini-SWE-agent v1.17.2 + GPT-5.2, default effort | 70.4%* | $0.26 | 15.9 |
-| v2 (treatment) | same agent + GPT-5.2, high effort | 73.2%* | $0.51 | 19.4 |
+| v1 (control) | mini-SWE-agent v1.17.2 + GPT-5.2, default effort | 69.0% | $0.27 | 16.3 |
+| v2 (treatment) | same agent + GPT-5.2, high effort | 71.8% | $0.52 | 19.8 |
 | Covariate | 12 mini-SWE-agent runs from Aug–Nov 2025, all before the Dec 2025 test | | | |
 
-\*These rates come from the true effects in the notebook: v2 − v1 = +0.028 resolve rate, +$0.251 cost and +3.49 API calls.
+These averages are over all 500 tasks. v2 − v1 = +0.028 resolve rate, +$0.251 cost and +3.49 API calls, which match the true effects in the notebook.
 
 **Metrics per task:**
 - `resolved` (0/1) is the primary metric.
