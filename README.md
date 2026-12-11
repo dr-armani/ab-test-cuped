@@ -21,10 +21,17 @@ The metrics are `resolved` (0/1, primary), `cost` (USD) and `api_calls` (agent s
 1. **Potential outcomes.** Compute τ_i = Y_i(v2) − Y_i(v1) for every task, and the true ATE = mean τ.
 2. **Per-task effects.** Count which tasks v2 helps or hurts, and plot the distribution of the cost effect.
 3. **Heterogeneity.** Compute the effect within four task-difficulty groups (CATE), using quartiles of the pre-period solve rate.
-4. **One A/B test.** Randomly give 250 tasks to v1 and 250 to v2, so each task reveals only one potential outcome. Estimate the effect with Welch (naive) and with CUPED.
+4. **One A/B test.** Randomly give 250 tasks to v1 and 250 to v2, so each task reveals only one potential outcome. Estimate the effect two ways:
+   - **Naive:** a Welch t-test.
+   - **CUPED:** θ = Cov(Y, X)/Var(X), pooled over both groups. Then Y_adj = Y − θ(X − mean X), followed by the same Welch t-test.
 5. **Randomization check.** Repeat step 4 2,000 times and measure each estimator's bias, SD, 95% CI coverage and power against the known truth.
 6. **Theory check.** Compare the simulated SDs with the exact randomization (Neyman) variance, S₀²/n₀ + S₁²/n₁ − S_τ²/N, which needs both potential outcomes.
 7. **Multiple testing.** Apply Bonferroni and BH (α = 0.05) to the CUPED p-values from the single A/B test.
+
+## Files
+
+- `ab_test_cuped.ipynb`: the executed notebook. Every line of code has a comment.
+- `figures/plots.png`: the notebook's four plots.
 
 ## Run
 
@@ -88,6 +95,15 @@ Exact Neyman SD vs simulated SD:
 - Net solved flips equal ATE × 500.
 - The simulated SDs match the Neyman SDs within 5% for both estimators and all 3 metrics. The largest gap is 3.8%, for resolved with CUPED.
 - Both estimators are unbiased, within 3 Monte Carlo SEs.
+
+## Plots
+
+![plots](figures/plots.png)
+
+- **(a)** Per-task effect of high effort on cost, with the ATE marked.
+- **(b)** Effect on solve rate in each difficulty group, with 95% CIs, against the overall ATE.
+- **(c)** Naive vs CUPED solve-rate estimates over the 2,000 counterfactual A/B tests, with the true ATE marked.
+- **(d)** Power to detect the true +2.8-point gain vs tasks per version.
 
 ## Takeaways
 
