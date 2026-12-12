@@ -1,4 +1,4 @@
-# Counterfactual evaluation of an AI agent change, with CUPED, on real SWE-bench data
+# Counterfactual evaluation of an AI agent change, with CUPED and CUPAC, on real SWE-bench data
 
 `ab_test_cuped.ipynb` asks a real agent-eval question: **does switching GPT-5.2 to high reasoning effort make a coding agent better, and what does it cost?**
 
@@ -12,7 +12,8 @@ The data are the official per-task results from SWE-bench Verified: 500 real Git
 |---|---|---|---|---|
 | v1, Y(0) | mini-SWE-agent v1.17.2 + GPT-5.2, default effort | 69.0% | $0.27 | 16.3 |
 | v2, Y(1) | same agent + GPT-5.2, high effort | 71.8% | $0.52 | 19.8 |
-| Covariate X | per-task average of the same metric over 12 mini-SWE-agent runs from Aug–Nov 2025, all before the test | | | |
+| CUPED covariate | per-task average of the same metric over 12 mini-SWE-agent runs from Aug–Nov 2025, all before the test | | | |
+| CUPAC covariate | a model's per-task prediction of the metric, trained only on those pre-period runs (see below) | | | |
 
 The metrics are `resolved` (0/1, primary), `cost` (USD) and `api_calls` (agent steps).
 
@@ -24,9 +25,27 @@ The metrics are `resolved` (0/1, primary), `cost` (USD) and `api_calls` (agent s
 4. **One A/B test.** Randomly give 250 tasks to v1 and 250 to v2, so each task reveals only one potential outcome. Estimate the effect two ways:
    - **Naive:** a Welch t-test.
    - **CUPED:** θ = Cov(Y, X)/Var(X), pooled over both groups. Then Y_adj = Y − θ(X − mean X), followed by the same Welch t-test.
+   - **CUPAC:** the same adjustment, but X is a model's prediction of the outcome instead of a simple historical average.
 5. **Randomization check.** Repeat step 4 2,000 times and measure each estimator's bias, SD, 95% CI coverage and power against the known truth.
 6. **Theory check.** Compare the simulated SDs with the exact randomization (Neyman) variance, S₀²/n₀ + S₁²/n₁ − S_τ²/N, which needs both potential outcomes.
 7. **Multiple testing.** Apply Bonferroni and BH (α = 0.05) to the CUPED p-values from the single A/B test.
+
+## CUPAC model
+
+CUPAC (Control Using Predictions As Covariates) replaces CUPED's single covariate with a machine-learning prediction of the outcome from pre-experiment features. The model must never see experiment outcomes. If it did, the adjustment could absorb part of the treatment effect.
+
+- **Features:** the task's metric in each of the 9 oldest pre-period runs, Aug–Nov 2025.
+- **Training target:** the task's average metric in the 3 newest pre-period runs, from Nov 2025.
+- **Models (statsmodels):** a logistic GLM for `resolved`, and OLS on log(1 + y) for `cost` and `api_calls`, back-transformed.
+- **Use:** the fitted prediction for each task is the CUPAC covariate. It is fixed before the A/B test, so it is a valid pre-experiment covariate and needs no cross-fitting.
+
+Correlation of each covariate with the outcome, over both potential outcomes:
+
+| Metric | CUPED (historical mean) | CUPAC (model prediction) |
+|---|---|---|
+| resolved | 0.729 | 0.744 |
+| cost | 0.594 | 0.604 |
+| api_calls | 0.574 | 0.623 |
 
 ## Files
 
@@ -70,31 +89,36 @@ The extra cost rises clearly with difficulty. The solve-rate gain looks largest 
 |---|---|---|---|---|---|
 | resolved | naive | −0.0007 | 0.0389 | 95.8% | 9.0% |
 | resolved | CUPED | −0.0003 | 0.0247 | 97.0% | 13.2% |
+| resolved | CUPAC | −0.0004 | 0.0240 | 97.5% | 14.5% |
 | cost | naive | +0.0012 | 0.0340 | 97.1% | 100% |
 | cost | CUPED | −0.0001 | 0.0245 | 98.0% | 100% |
+| cost | CUPAC | −0.0001 | 0.0237 | 98.3% | 100% |
 | api_calls | naive | +0.032 | 0.766 | 96.9% | 99.3% |
 | api_calls | CUPED | +0.019 | 0.586 | 97.9% | 100% |
+| api_calls | CUPAC | +0.017 | 0.550 | 97.6% | 100% |
 
 Exact Neyman SD vs simulated SD:
 
-| Metric | Naive: simulated / theory | CUPED: simulated / theory |
-|---|---|---|
-| resolved | 0.0389 / 0.0381 | 0.0247 / 0.0238 |
-| cost | 0.0340 / 0.0340 | 0.0245 / 0.0243 |
-| api_calls | 0.766 / 0.766 | 0.586 / 0.585 |
+| Metric | Naive: simulated / theory | CUPED: simulated / theory | CUPAC: simulated / theory |
+|---|---|---|---|
+| resolved | 0.0389 / 0.0381 | 0.0247 / 0.0238 | 0.0240 / 0.0230 |
+| cost | 0.0340 / 0.0340 | 0.0245 / 0.0243 | 0.0237 / 0.0240 |
+| api_calls | 0.766 / 0.766 | 0.586 / 0.585 | 0.550 / 0.547 |
 
 ### The single observed A/B test
 
-| Metric | True ATE | Naive est [95% CI] | CUPED est [95% CI] | Naive p | CUPED p | Bonferroni | BH |
-|---|---|---|---|---|---|---|---|
-| resolved | 0.028 | 0.044 [−0.037, 0.125] | 0.037 [−0.020, 0.093] | 0.288 | 0.200 | No | No |
-| cost | 0.251 | 0.240 [0.163, 0.317] | 0.276 [0.214, 0.338] | 1.9e-09 | 5.9e-17 | Yes | Yes |
-| api_calls | 3.49 | 3.17 [1.53, 4.81] | 4.06 [2.73, 5.38] | 1.7e-04 | 3.4e-09 | Yes | Yes |
+| Metric | True ATE | Naive est [95% CI] | CUPED est [95% CI] | CUPAC est [95% CI] | Naive p | CUPED p | CUPAC p | Bonferroni | BH |
+|---|---|---|---|---|---|---|---|---|---|
+| resolved | 0.028 | 0.044 [−0.037, 0.125] | 0.037 [−0.020, 0.093] | 0.041 [−0.015, 0.096] | 0.288 | 0.200 | 0.151 | No | No |
+| cost | 0.251 | 0.240 [0.163, 0.317] | 0.276 [0.214, 0.338] | 0.276 [0.215, 0.337] | 1.9e-09 | 5.9e-17 | 2.3e-17 | Yes | Yes |
+| api_calls | 3.49 | 3.17 [1.53, 4.81] | 4.06 [2.73, 5.38] | 4.16 [2.89, 5.43] | 1.7e-04 | 3.4e-09 | 3.2e-10 | Yes | Yes |
+
+The Bonferroni and BH columns are computed on the CUPED p-values. The CUPAC p-values give the same decisions.
 
 **Asserts passed:**
 - Net solved flips equal ATE × 500.
-- The simulated SDs match the Neyman SDs within 5% for both estimators and all 3 metrics. The largest gap is 3.8%, for resolved with CUPED.
-- Both estimators are unbiased, within 3 Monte Carlo SEs.
+- The simulated SDs match the Neyman SDs within 5% for all 3 estimators and all 3 metrics. The largest gap is 4.3%, for resolved with CUPAC, which is close to the limit.
+- All estimators are unbiased, within 3 Monte Carlo SEs.
 
 ## Plots
 
@@ -102,12 +126,13 @@ Exact Neyman SD vs simulated SD:
 
 - **(a)** Per-task effect of high effort on cost, with the ATE marked.
 - **(b)** Effect on solve rate in each difficulty group, with 95% CIs, against the overall ATE.
-- **(c)** Naive vs CUPED solve-rate estimates over the 2,000 counterfactual A/B tests, with the true ATE marked.
+- **(c)** Naive, CUPED and CUPAC solve-rate estimates over the 2,000 counterfactual A/B tests, with the true ATE marked.
 - **(d)** Power to detect the true +2.8-point gain vs tasks per version.
 
 ## Takeaways
 
-- **CUPED is unbiased and much tighter.** Across 2,000 counterfactual A/B tests, both estimators center on the true ATE. CUPED's SD is 24–37% smaller.
+- **CUPED is unbiased and much tighter.** Across 2,000 counterfactual A/B tests, all estimators center on the true ATE. CUPED's SD is 24–37% smaller than naive.
+- **CUPAC adds a little.** Its SD is a further 3–6% smaller than CUPED's: 0.0240 vs 0.0247 for resolved, and 0.550 vs 0.586 for api_calls. Power for resolved rises from 13.2% to 14.5%. The gain is small because the historical average already captures most of the predictable task difficulty. CUPAC pays off more with richer features, such as issue text, repository or patch size, which this data does not include.
 - **The Welch CI is conservative.** Coverage runs 96–98%, not 95%. Welch's SE ignores the −S_τ²/N term, the variance of the per-task effects, and that term can only be estimated when both potential outcomes are observed, as they are here.
 - **The quality gain is real but tiny relative to noise.** Even with CUPED, a 250-vs-250 test detects the +2.8-point gain only 13% of the time. Most of the gain is cancelled by tasks that high effort breaks (20 of the 54 flips).
 - **The cost effect is unambiguous.** It is detected in 100% of the simulated tests.
@@ -116,5 +141,6 @@ Exact Neyman SD vs simulated SD:
 ## Caveats
 
 - The 2×2 flip table assumes one run per task per version. Agent runs are stochastic, so some flips are run-to-run noise, not effects of high effort.
-- The covariate averages runs from different models. It works because task difficulty is shared across agents.
+- The covariates average runs from different models. They work because task difficulty is shared across agents.
+- The CUPAC model is deliberately simple, using GLM and OLS from statsmodels in line with this project's library rules. A gradient-boosted model with richer features could do better.
 - Panel (d) uses the per-task SD implied by the simulated CUPED SD, so its power is approximate.
