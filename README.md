@@ -28,7 +28,29 @@ The metrics are `resolved` (0/1, primary), `cost` (USD) and `api_calls` (agent s
    - **CUPAC:** the same adjustment, but X is a model's prediction of the outcome instead of a simple historical average.
 5. **Randomization check.** Repeat step 4 2,000 times and measure each estimator's bias, SD, 95% CI coverage and power against the known truth.
 6. **Theory check.** Compare the simulated SDs with the exact randomization (Neyman) variance, S₀²/n₀ + S₁²/n₁ − S_τ²/N, which needs both potential outcomes.
-7. **Multiple testing.** Apply Bonferroni and BH (α = 0.05) to the CUPED p-values from the single A/B test.
+7. **CUPED as regression.** Fit CUPED, ANCOVA and Lin (2013) on the same split and over 2,000 splits, and compare them with theory.
+8. **Multiple testing.** Apply Bonferroni and BH (α = 0.05) to the CUPED p-values from the single A/B test.
+
+## Theory: CUPED is regression adjustment
+
+A plain A/B test estimates the treatment effect τ from
+
+  Yᵢ = β₀ + τDᵢ + εᵢ,  where τ̂ = ΔY = Ȳ_T − Ȳ_C.
+
+Adding a pre-experiment covariate X that predicts Y gives ANCOVA:
+
+  Yᵢ = β₀ + τDᵢ + βXᵢ + εᵢ,  where τ̂_ANCOVA = ΔY − β̂ΔX.
+
+CUPED makes the same adjustment with a slope θ that ignores treatment:
+
+  Yᵢᶜᵘᴾᴱᴰ = Yᵢ − θ(Xᵢ − X̄),  θ = Cov(Y, X)/Var(X),  τ̂_CUPED = ΔY − θΔX.
+
+Here ΔX = X̄_T − X̄_C is the chance imbalance in the covariate.
+
+- **Same estimator, two slopes.** CUPED and ANCOVA differ only in the slope. CUPED pools θ over both groups, while ANCOVA's β̂ is the within-group slope, controlling for D. With θ = β̂ they are identical. In finite samples the two slopes differ slightly. Under randomization ΔX → 0 and θ − β̂ → 0, so the two estimators are asymptotically equivalent.
+- **Why precision improves.** With the optimal θ, Var(Y_adj) = Var(Y)(1 − ρ²_XY). For example, ρ = 0.6 leaves 64% of the variance. Randomization makes ΔY unbiased on its own, so the adjustment only removes noise and does not fix bias. X must be measured before treatment.
+- **Slope heterogeneity.** If the slope of Y on X differs between groups, CUPED and ANCOVA stay consistent but can lose efficiency. With unequal group sizes, ANCOVA can even be less precise than ΔY (Freedman 2008). Lin (2013) fixes this by adding the interaction D × (X − X̄) and using robust (HC) standard errors. That estimator is never less efficient than ΔY asymptotically.
+- **Observational data.** The same regression adjusts for pre-treatment confounders. There, a causal reading needs extra assumptions: conditional exchangeability, overlap and a correct model. In a randomized experiment the role of regression adjustment is precision.
 
 ## CUPAC model
 
@@ -115,8 +137,40 @@ Exact Neyman SD vs simulated SD:
 
 The Bonferroni and BH columns are computed on the CUPED p-values. The CUPAC p-values give the same decisions.
 
+### CUPED vs ANCOVA vs Lin (CUPED covariate)
+
+On the single split, θ and the ANCOVA slope β̂ differ slightly in finite samples:
+
+| Metric | θ (CUPED) | β̂ (ANCOVA) | τ̂ CUPED | τ̂ ANCOVA | τ̂ Lin | SE CUPED | SE ANCOVA | SE Lin (HC2) |
+|---|---|---|---|---|---|---|---|---|
+| resolved | 0.9540 | 0.9535 | 0.0367 | 0.0367 | 0.0367 | 0.0286 | 0.0286 | 0.0286 |
+| cost | 0.9874 | 1.0268 | 0.2758 | 0.2772 | 0.2779 | 0.0314 | 0.0315 | 0.0319 |
+| api_calls | 0.3709 | 0.3825 | 4.055 | 4.083 | 4.094 | 0.672 | 0.675 | 0.690 |
+
+Over a new set of 2,000 splits, compared with the exact Neyman SD:
+
+| Metric | Estimator | Bias | SD (sim) | SD (theory) |
+|---|---|---|---|---|
+| resolved | CUPED | −0.0002 | 0.0234 | 0.0238 |
+| resolved | ANCOVA | −0.0001 | 0.0234 | 0.0238 |
+| resolved | Lin | −0.0001 | 0.0235 | 0.0238 |
+| cost | CUPED | −0.0009 | 0.0244 | 0.0243 |
+| cost | ANCOVA | −0.0004 | 0.0244 | 0.0243 |
+| cost | Lin | +0.0002 | 0.0245 | 0.0243 |
+| api_calls | CUPED | −0.010 | 0.572 | 0.585 |
+| api_calls | ANCOVA | −0.003 | 0.573 | 0.585 |
+| api_calls | Lin | −0.001 | 0.574 | 0.585 |
+
+CUPED and ANCOVA estimates correlate at 0.9996 or more across splits, so in practice they are the same estimator.
+
+Lin's theoretical SD equals CUPED's to 4 decimals. The v1 and v2 slopes are almost equal here, so the interaction has nothing to fix. It would matter if high effort changed how strongly a task's history predicts its outcome.
+
+This second set of splits gives a CUPED SD for resolved of 0.0234, against 0.0247 in the first set. The gap is Monte Carlo noise: each simulated SD has about 1.6% sampling error.
+
 **Asserts passed:**
 - Net solved flips equal ATE × 500.
+- On the single split, both identities hold exactly: τ̂_CUPED = ΔY − θΔX and τ̂_ANCOVA = ΔY − β̂ΔX.
+- For CUPED, ANCOVA and Lin, the simulated SD is within 5% of the Neyman theory, all three are unbiased, and CUPED and ANCOVA correlate above 0.99 across splits.
 - The simulated SDs match the Neyman SDs within 5% for all 3 estimators and all 3 metrics. The largest gap is 4.3%, for resolved with CUPAC, which is close to the limit.
 - All estimators are unbiased, within 3 Monte Carlo SEs.
 
