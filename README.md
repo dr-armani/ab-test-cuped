@@ -2,7 +2,7 @@
 
 `ab_test_cuped.ipynb` asks a real agent-eval question: **does switching GPT-5.2 to high reasoning effort make a coding agent better, and what does it cost?**
 
-Both agent configurations ran every task, so the data give **both potential outcomes for every task**. That means each task's own effect, the true average effect (ATE), and how well an A/B test would recover that truth can all be measured. Every line of code has a comment, and every number below comes from the executed notebook (seed 42).
+Both agent configurations ran every task, so the data give **both potential outcomes for every task**. That means each task's own effect, the true average effect (ATE), and how well an A/B test would recover that truth can all be measured. Every number below comes from the executed notebook.
 
 ## Data
 
