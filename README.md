@@ -73,7 +73,7 @@ Correlation of each covariate with the outcome, over both potential outcomes:
 ## Files
 
 - `ab_test_cuped.ipynb`: the executed notebook. Every line of code has a comment.
-- `figures/plots.png`: the notebook's four plots.
+- `figures/plot_a.png`, `figures/plot_b.png`, `figures/plot_c.png`, `figures/plot_d.png`: the notebook's four separate plots.
 
 ## Run
 
@@ -180,12 +180,25 @@ This second set of splits gives a CUPED SD for resolved of 0.0234, against 0.024
 
 ## Plots
 
-![plots](figures/plots.png)
+<p align="center">
+  <img src="figures/plot_a.png" width="100%" alt="(a) Per-task effect on cost (USD)">
+</p>
+<p align="center"><b>(a)</b> Per-task effect of high effort on cost, with the ATE marked.</p>
 
-- **(a)** Per-task effect of high effort on cost, with the ATE marked.
-- **(b)** Effect on solve rate in each difficulty group, with 95% CIs, against the overall ATE.
-- **(c)** Naive, CUPED, CUPAC and ANCOVA solve-rate estimates over the 2,000 counterfactual A/B tests, with the true ATE marked.
-- **(d)** Power of naive, CUPED, CUPAC and ANCOVA to detect the true +2.8-point gain vs tasks per version.
+<p align="center">
+  <img src="figures/plot_b.png" width="100%" alt="(b) Effect on solve rate by task difficulty">
+</p>
+<p align="center"><b>(b)</b> Effect on solve rate in each difficulty group, with 95% CIs, against the overall ATE.</p>
+
+<p align="center">
+  <img src="figures/plot_c.png" width="100%" alt="(c) Solve-rate estimates over 2,000 A/B splits">
+</p>
+<p align="center"><b>(c)</b> Naive, CUPED, CUPAC and ANCOVA solve-rate estimates over the 2,000 counterfactual A/B tests, with the true ATE marked.</p>
+
+<p align="center">
+  <img src="figures/plot_d.png" width="100%" alt="(d) Power to detect the true solve-rate gain">
+</p>
+<p align="center"><b>(d)</b> Power of naive, CUPED, CUPAC and ANCOVA to detect the true +2.8-point gain vs tasks per version.</p>
 
 ## Takeaways
 
