@@ -1,4 +1,4 @@
-# Counterfactual evaluation of an AI agent change, with CUPED and CUPAC, on real SWE-bench data
+# Counterfactual evaluation of an AI agent change, with CUPED, CUPAC and ANCOVA, on real SWE-bench data
 
 `ab_test_cuped.ipynb` asks a real agent-eval question: **does switching GPT-5.2 to high reasoning effort make a coding agent better, and what does it cost?**
 
@@ -22,10 +22,11 @@ The metrics are `resolved` (0/1, primary), `cost` (USD) and `api_calls` (agent s
 1. **Potential outcomes.** Compute τ_i = Y_i(v2) − Y_i(v1) for every task, and the true ATE = mean τ.
 2. **Per-task effects.** Count which tasks v2 helps or hurts, and plot the distribution of the cost effect.
 3. **Heterogeneity.** Compute the effect within four task-difficulty groups (CATE), using quartiles of the pre-period solve rate.
-4. **One A/B test.** Randomly give 250 tasks to v1 and 250 to v2, so each task reveals only one potential outcome. Estimate the effect two ways:
+4. **One A/B test.** Randomly give 250 tasks to v1 and 250 to v2, so each task reveals only one potential outcome. Estimate the effect four ways:
    - **Naive:** a Welch t-test.
    - **CUPED:** θ = Cov(Y, X)/Var(X), pooled over both groups. Then Y_adj = Y − θ(X − mean X), followed by the same Welch t-test.
    - **CUPAC:** the same adjustment, but X is a model's prediction of the outcome instead of a simple historical average.
+   - **ANCOVA:** OLS of Y on the treatment D and the CUPED covariate X, with classical standard errors. Its slope is fit within groups, so in finite samples it differs slightly from CUPED (see step 7).
 5. **Randomization check.** Repeat step 4 2,000 times and measure each estimator's bias, SD, 95% CI coverage and power against the known truth.
 6. **Theory check.** Compare the simulated SDs with the exact randomization (Neyman) variance, S₀²/n₀ + S₁²/n₁ − S_τ²/N, which needs both potential outcomes.
 7. **CUPED as regression.** Fit CUPED, ANCOVA and Lin (2013) on the same split and over 2,000 splits, and compare them with theory.
@@ -112,30 +113,33 @@ The extra cost rises clearly with difficulty. The solve-rate gain looks largest 
 | resolved | naive | −0.0007 | 0.0389 | 95.8% | 9.0% |
 | resolved | CUPED | −0.0003 | 0.0247 | 97.0% | 13.2% |
 | resolved | CUPAC | −0.0004 | 0.0240 | 97.5% | 14.5% |
+| resolved | ANCOVA | −0.0002 | 0.0247 | 97.0% | 13.2% |
 | cost | naive | +0.0012 | 0.0340 | 97.1% | 100% |
 | cost | CUPED | −0.0001 | 0.0245 | 98.0% | 100% |
 | cost | CUPAC | −0.0001 | 0.0237 | 98.3% | 100% |
+| cost | ANCOVA | +0.0004 | 0.0245 | 98.2% | 100% |
 | api_calls | naive | +0.032 | 0.766 | 96.9% | 99.3% |
 | api_calls | CUPED | +0.019 | 0.586 | 97.9% | 100% |
 | api_calls | CUPAC | +0.017 | 0.550 | 97.6% | 100% |
+| api_calls | ANCOVA | +0.026 | 0.587 | 98.0% | 100% |
 
 Exact Neyman SD vs simulated SD:
 
-| Metric | Naive: simulated / theory | CUPED: simulated / theory | CUPAC: simulated / theory |
-|---|---|---|---|
-| resolved | 0.0389 / 0.0381 | 0.0247 / 0.0238 | 0.0240 / 0.0230 |
-| cost | 0.0340 / 0.0340 | 0.0245 / 0.0243 | 0.0237 / 0.0240 |
-| api_calls | 0.766 / 0.766 | 0.586 / 0.585 | 0.550 / 0.547 |
+| Metric | Naive: simulated / theory | CUPED: simulated / theory | CUPAC: simulated / theory | ANCOVA: simulated / theory |
+|---|---|---|---|---|
+| resolved | 0.0389 / 0.0381 | 0.0247 / 0.0238 | 0.0240 / 0.0230 | 0.0247 / 0.0238 |
+| cost | 0.0340 / 0.0340 | 0.0245 / 0.0243 | 0.0237 / 0.0240 | 0.0245 / 0.0243 |
+| api_calls | 0.766 / 0.766 | 0.586 / 0.585 | 0.550 / 0.547 | 0.587 / 0.585 |
 
 ### The single observed A/B test
 
-| Metric | True ATE | Naive est [95% CI] | CUPED est [95% CI] | CUPAC est [95% CI] | Naive p | CUPED p | CUPAC p | Bonferroni | BH |
-|---|---|---|---|---|---|---|---|---|---|
-| resolved | 0.028 | 0.044 [−0.037, 0.125] | 0.037 [−0.020, 0.093] | 0.041 [−0.015, 0.096] | 0.288 | 0.200 | 0.151 | No | No |
-| cost | 0.251 | 0.240 [0.163, 0.317] | 0.276 [0.214, 0.338] | 0.276 [0.215, 0.337] | 1.9e-09 | 5.9e-17 | 2.3e-17 | Yes | Yes |
-| api_calls | 3.49 | 3.17 [1.53, 4.81] | 4.06 [2.73, 5.38] | 4.16 [2.89, 5.43] | 1.7e-04 | 3.4e-09 | 3.2e-10 | Yes | Yes |
+| Metric | True ATE | Naive est [95% CI] | CUPED est [95% CI] | CUPAC est [95% CI] | ANCOVA est [95% CI] | Naive p | CUPED p | CUPAC p | ANCOVA p | Bonferroni | BH |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| resolved | 0.028 | 0.044 [−0.037, 0.125] | 0.037 [−0.020, 0.093] | 0.041 [−0.015, 0.096] | 0.037 [−0.020, 0.093] | 0.288 | 0.200 | 0.151 | 0.201 | No | No |
+| cost | 0.251 | 0.240 [0.163, 0.317] | 0.276 [0.214, 0.338] | 0.276 [0.215, 0.337] | 0.277 [0.215, 0.339] | 1.9e-09 | 5.9e-17 | 2.3e-17 | 2.3e-17 | Yes | Yes |
+| api_calls | 3.49 | 3.17 [1.53, 4.81] | 4.06 [2.73, 5.38] | 4.16 [2.89, 5.43] | 4.08 [2.76, 5.41] | 1.7e-04 | 3.4e-09 | 3.2e-10 | 2.9e-09 | Yes | Yes |
 
-The Bonferroni and BH columns are computed on the CUPED p-values. The CUPAC p-values give the same decisions.
+The Bonferroni and BH columns are computed on the CUPED p-values. The CUPAC and ANCOVA p-values give the same decisions.
 
 ### CUPED vs ANCOVA vs Lin (CUPED covariate)
 
@@ -171,7 +175,7 @@ This second set of splits gives a CUPED SD for resolved of 0.0234, against 0.024
 - Net solved flips equal ATE × 500.
 - On the single split, both identities hold exactly: τ̂_CUPED = ΔY − θΔX and τ̂_ANCOVA = ΔY − β̂ΔX.
 - For CUPED, ANCOVA and Lin, the simulated SD is within 5% of the Neyman theory, all three are unbiased, and CUPED and ANCOVA correlate above 0.99 across splits.
-- The simulated SDs match the Neyman SDs within 5% for all 3 estimators and all 3 metrics. The largest gap is 4.3%, for resolved with CUPAC, which is close to the limit.
+- The simulated SDs match the Neyman SDs within 5% for all 4 estimators and all 3 metrics. The largest gap is 4.3%, for resolved with CUPAC, which is close to the limit.
 - All estimators are unbiased, within 3 Monte Carlo SEs.
 
 ## Plots
@@ -180,12 +184,13 @@ This second set of splits gives a CUPED SD for resolved of 0.0234, against 0.024
 
 - **(a)** Per-task effect of high effort on cost, with the ATE marked.
 - **(b)** Effect on solve rate in each difficulty group, with 95% CIs, against the overall ATE.
-- **(c)** Naive, CUPED and CUPAC solve-rate estimates over the 2,000 counterfactual A/B tests, with the true ATE marked.
-- **(d)** Power to detect the true +2.8-point gain vs tasks per version.
+- **(c)** Naive, CUPED, CUPAC and ANCOVA solve-rate estimates over the 2,000 counterfactual A/B tests, with the true ATE marked.
+- **(d)** Power of naive, CUPED, CUPAC and ANCOVA to detect the true +2.8-point gain vs tasks per version.
 
 ## Takeaways
 
 - **CUPED is unbiased and much tighter.** Across 2,000 counterfactual A/B tests, all estimators center on the true ATE. CUPED's SD is 24–37% smaller than naive.
+- **ANCOVA matches CUPED.** Its SD, coverage and power are almost the same as CUPED's: SD 0.0247 vs 0.0247 for resolved, 0.0245 vs 0.0245 for cost, and 0.587 vs 0.586 for api_calls. In the single A/B test the two estimates differ by 0.03 or less in each metric's unit.
 - **CUPAC adds a little.** Its SD is a further 3–6% smaller than CUPED's: 0.0240 vs 0.0247 for resolved, and 0.550 vs 0.586 for api_calls. Power for resolved rises from 13.2% to 14.5%. The gain is small because the historical average already captures most of the predictable task difficulty. CUPAC pays off more with richer features, such as issue text, repository or patch size, which this data does not include.
 - **The Welch CI is conservative.** Coverage runs 96–98%, not 95%. Welch's SE ignores the −S_τ²/N term, the variance of the per-task effects, and that term can only be estimated when both potential outcomes are observed, as they are here.
 - **The quality gain is real but tiny relative to noise.** Even with CUPED, a 250-vs-250 test detects the +2.8-point gain only 13% of the time. Most of the gain is cancelled by tasks that high effort breaks (20 of the 54 flips).
