@@ -28,6 +28,7 @@ The metrics are `resolved` (0/1, primary), `cost` (USD) and `api_calls` (agent s
    - **Naive:** a Welch t-test.
    - **CUPED:** θ = Cov(Y, X)/Var(X), pooled over both groups. Then Y_adj = Y − θ(X − mean X), followed by the same Welch t-test.
    - **CUPAC:** the same adjustment, but X is a model's prediction of the outcome instead of a simple historical average.
+   - **ANCOVA:** OLS of Y on [1, D, X] with the CUPED covariate and robust (HC2) SEs.
 5. **Randomization check.** Repeat step 4 for 2,000 random splits, drawn once and reused by every estimator. Measure each estimator's bias, SD, 95% CI coverage and power against the realized ATE.
 6. **Theory check.** Compare the simulated SDs with the Neyman randomization variance, S₀²/n₀ + S₁²/n₁ − S_τ²/N, which needs both potential outcomes. For the adjusted estimators this is an **oracle benchmark**: it is exact for a fixed θ taken from all 500 tasks, while the estimators re-estimate θ in each split.
 7. **CUPED as regression.** Fit CUPED, ANCOVA and Lin (2013) on the same split and over 2,000 splits, and compare them with theory.
@@ -74,7 +75,7 @@ Correlation of each covariate with the outcome, over both potential outcomes:
 ## Files
 
 - `ab_test_cuped.ipynb`: the executed notebook. Every line of code has a comment.
-- `figures/plots.png`: the notebook's four plots.
+- `figures/plot_a.png` … `figures/plot_d.png`: the notebook's four plots, saved by the notebook at 200 dpi.
 - `requirements.txt`: pinned package versions.
 
 ## Run
@@ -121,28 +122,31 @@ The CIs treat tasks as a sample, and each task's effect includes run-to-run nois
 | resolved | naive | −0.0007 | 0.0389 | 95.8% | 9.0% |
 | resolved | CUPED | −0.0003 | 0.0247 | 97.0% | 13.2% |
 | resolved | CUPAC | −0.0004 | 0.0240 | 97.5% | 14.5% |
+| resolved | ANCOVA | −0.0002 | 0.0247 | 96.9% | 13.3% |
 | cost | naive | +0.0012 | 0.0340 | 97.1% | 100% |
 | cost | CUPED | −0.0001 | 0.0245 | 98.0% | 100% |
 | cost | CUPAC | −0.0001 | 0.0237 | 98.3% | 100% |
+| cost | ANCOVA | +0.0004 | 0.0245 | 98.2% | 100% |
 | api_calls | naive | +0.032 | 0.766 | 96.9% | 99.3% |
 | api_calls | CUPED | +0.019 | 0.586 | 97.9% | 100% |
 | api_calls | CUPAC | +0.017 | 0.550 | 97.6% | 100% |
+| api_calls | ANCOVA | +0.026 | 0.587 | 97.9% | 100% |
 
 Oracle Neyman SD (fixed θ) vs simulated SD:
 
-| Metric | Naive: simulated / theory | CUPED: simulated / theory | CUPAC: simulated / theory |
-|---|---|---|---|
-| resolved | 0.0389 / 0.0381 | 0.0247 / 0.0238 | 0.0240 / 0.0230 |
-| cost | 0.0340 / 0.0340 | 0.0245 / 0.0243 | 0.0237 / 0.0240 |
-| api_calls | 0.766 / 0.766 | 0.586 / 0.585 | 0.550 / 0.547 |
+| Metric | Naive: simulated / theory | CUPED: simulated / theory | CUPAC: simulated / theory | ANCOVA: simulated / theory |
+|---|---|---|---|---|
+| resolved | 0.0389 / 0.0381 | 0.0247 / 0.0238 | 0.0240 / 0.0230 | 0.0247 / 0.0238 |
+| cost | 0.0340 / 0.0340 | 0.0245 / 0.0243 | 0.0237 / 0.0240 | 0.0245 / 0.0243 |
+| api_calls | 0.766 / 0.766 | 0.586 / 0.585 | 0.550 / 0.547 | 0.587 / 0.585 |
 
 ### The single simulated A/B test (split 0)
 
-| Metric | Realized ATE | Naive est [95% CI] | CUPED est [95% CI] | CUPAC est [95% CI] | Naive p | CUPED p | CUPAC p | Bonferroni | BH |
-|---|---|---|---|---|---|---|---|---|---|
-| resolved | 0.028 | 0.044 [−0.037, 0.125] | 0.037 [−0.020, 0.093] | 0.041 [−0.015, 0.096] | 0.288 | 0.200 | 0.151 | No | No |
-| cost | 0.251 | 0.240 [0.163, 0.317] | 0.276 [0.214, 0.338] | 0.276 [0.215, 0.337] | 1.9e-09 | 5.9e-17 | 2.3e-17 | Yes | Yes |
-| api_calls | 3.49 | 3.17 [1.53, 4.81] | 4.06 [2.73, 5.38] | 4.16 [2.89, 5.43] | 1.7e-04 | 3.4e-09 | 3.2e-10 | Yes | Yes |
+| Metric | Realized ATE | Naive est [95% CI] | CUPED est [95% CI] | CUPAC est [95% CI] | ANCOVA est [95% CI] | Naive p | CUPED p | CUPAC p | ANCOVA p | Bonferroni | BH |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| resolved | 0.028 | 0.044 [−0.037, 0.125] | 0.037 [−0.020, 0.093] | 0.041 [−0.015, 0.096] | 0.037 [−0.019, 0.093] | 0.288 | 0.200 | 0.151 | 0.200 | No | No |
+| cost | 0.251 | 0.240 [0.163, 0.317] | 0.276 [0.214, 0.338] | 0.276 [0.215, 0.337] | 0.277 [0.214, 0.340] | 1.9e-09 | 5.9e-17 | 2.3e-17 | 5.6e-18 | Yes | Yes |
+| api_calls | 3.49 | 3.17 [1.53, 4.81] | 4.06 [2.73, 5.38] | 4.16 [2.89, 5.43] | 4.08 [2.74, 5.42] | 1.7e-04 | 3.4e-09 | 3.2e-10 | 2.5e-09 | Yes | Yes |
 
 The Bonferroni and BH columns are computed on the CUPED p-values. The CUPAC p-values give the same decisions.
 
@@ -179,17 +183,30 @@ Lin's theoretical SD equals CUPED's to 4 decimals. The v1 and v2 slopes are almo
 - On the single split, both identities hold exactly: τ̂_CUPED = ΔY − θΔX and τ̂_ANCOVA = ΔY − β̂ΔX.
 - All files have the same 500 task IDs, and there are 12 pre-period runs.
 - For CUPED, ANCOVA and Lin, the simulated SD is within 5% of the oracle Neyman SD, all three are unbiased, and CUPED and ANCOVA correlate above 0.99 across splits. The largest gap is 4.2%, for Lin on resolved.
-- The simulated SDs match the oracle Neyman SDs within 5% for all 3 estimators and all 3 metrics. The largest gap is 4.3%, for resolved with CUPAC, which is close to the limit.
+- The simulated SDs match the oracle Neyman SDs within 5% for all 4 estimators and all 3 metrics. The largest gap is 4.3%, for resolved with CUPAC, which is close to the limit.
 - All estimators are unbiased, within 3 Monte Carlo SEs.
 
 ## Plots
 
-![plots](figures/plots.png)
+<p align="center">
+  <img src="figures/plot_a.png" width="100%" alt="(a) Per-task effect on cost (USD)">
+</p>
+<p align="center"><b>(a)</b> Per-task effect of high effort on cost, with the realized ATE marked.</p>
 
-- **(a)** Per-task effect of high effort on cost, with the ATE marked.
-- **(b)** Effect on solve rate in each difficulty group, with 95% CIs, against the overall ATE.
-- **(c)** Naive, CUPED and CUPAC solve-rate estimates over the 2,000 simulated A/B tests, with the realized ATE marked.
-- **(d)** Power to detect the +2.8-point gain vs tasks per version. This is a **superpopulation approximation**: the benchmark has only 500 tasks, so the curve beyond 250 per version assumes new tasks drawn from the same distribution.
+<p align="center">
+  <img src="figures/plot_b.png" width="100%" alt="(b) Effect on solve rate by task difficulty">
+</p>
+<p align="center"><b>(b)</b> Effect on solve rate in each difficulty group, with 95% CIs, against the overall realized ATE.</p>
+
+<p align="center">
+  <img src="figures/plot_c.png" width="100%" alt="(c) Solve-rate estimates over 2,000 A/B splits">
+</p>
+<p align="center"><b>(c)</b> Naive, CUPED, CUPAC and ANCOVA solve-rate estimates over the 2,000 simulated A/B tests, with the realized ATE marked. ANCOVA (dashed) almost exactly overlaps CUPED.</p>
+
+<p align="center">
+  <img src="figures/plot_d.png" width="100%" alt="(d) Power vs tasks per version">
+</p>
+<p align="center"><b>(d)</b> Power of naive, CUPED, CUPAC and ANCOVA to detect the +2.8-point gain vs tasks per version. This is a <b>superpopulation approximation</b>: the benchmark has only 500 tasks, so the curve beyond 250 per version assumes new tasks drawn from the same distribution.</p>
 
 ## Takeaways
 
