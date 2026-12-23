@@ -92,7 +92,7 @@ Correlation of the covariates with the outcome, over both potential outcomes:
 ## Files
 
 - `ab_test_cuped.ipynb`: the executed notebook. Every line of code has a comment.
-- `figures/plot_a.png` … `figures/plot_d.png`: the notebook's four plots, saved by the notebook at 200 dpi.
+- `figures/plot_a.png` … `figures/plot_j.png`: the notebook's ten plots, saved by the notebook at 200 dpi.
 - `requirements.txt`: pinned package versions.
 
 ## Run
@@ -232,6 +232,38 @@ For every method, Bonferroni and BH across the 3 metrics reject for cost and api
   <img src="figures/plot_d.png" width="100%" alt="(d) Power vs tasks per version">
 </p>
 <p align="center"><b>(d)</b> Power of the 10 methods (12-covariate versions dashed) to detect the +2.8-point gain vs tasks per version. This is a <b>superpopulation approximation</b>: the benchmark has only 500 tasks, so the curve beyond 250 per version assumes new tasks drawn from the same distribution.</p>
+
+### More comparisons of the 10 methods
+
+<p align="center">
+  <img src="figures/plot_e.png" width="100%" alt="(e) Distribution of the estimate over 2,000 A/B splits">
+</p>
+<p align="center"><b>(e)</b> Distribution of each method's estimate over the 2,000 simulated tests, with the realized ATE dashed. Adjustment narrows every box. CUPED-12's median sits visibly left of the truth for cost and api_calls.</p>
+
+<p align="center">
+  <img src="figures/plot_f.png" width="100%" alt="(f) Precision gain over naive">
+</p>
+<p align="center"><b>(f)</b> Variance removed relative to naive, and the same gain read as a sample-size multiplier (right axis): for resolved, naive needs about 3 times as many tasks to match ANCOVA-12.</p>
+
+<p align="center">
+  <img src="figures/plot_g.png" width="100%" alt="(g) Bias with 3 Monte Carlo SE">
+</p>
+<p align="center"><b>(g)</b> Bias ± 3 Monte Carlo SEs, the threshold used in the asserts. Only CUPED-12 (cost, api_calls) and ANCOVA-12 (cost) clearly miss zero.</p>
+
+<p align="center">
+  <img src="figures/plot_h.png" width="100%" alt="(h) CI coverage vs CI width">
+</p>
+<p align="center"><b>(h)</b> 95% CI coverage against average CI width. Every method is at or above the nominal band (Welch and HC2 SEs are conservative here), and the 12-covariate methods give the narrowest intervals.</p>
+
+<p align="center">
+  <img src="figures/plot_i.png" width="100%" alt="(i) 1 vs 12 covariates">
+</p>
+<p align="center"><b>(i)</b> SD relative to naive when going from the averaged covariate to all 12 runs, for ANCOVA, CUPED and Lin. Dotted lines show the three CUPACs, which always use all 12 runs.</p>
+
+<p align="center">
+  <img src="figures/plot_j.png" width="100%" alt="(j) Covariate strength">
+</p>
+<p align="center"><b>(j)</b> Correlation with Y of each auxiliary run alone, their average, and their best linear combination (in-sample). Single runs range from about 0.1 to 0.7; combining them is what makes the covariates strong.</p>
 
 ## Takeaways
 
