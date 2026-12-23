@@ -12,22 +12,24 @@ The data are the official per-task results from SWE-bench Verified: 500 real Git
 
 | Role | Run | Resolve rate | Mean cost | Mean API calls |
 |---|---|---|---|---|
-| v1, Y(0) | mini-SWE-agent v1.17.2 + GPT-5.2, default effort | 69.0% | $0.27 | 16.3 |
-| v2, Y(1) | same agent + GPT-5.2, high effort | 71.8% | $0.52 | 19.8 |
-| CUPED covariate | per-task average of the same metric over 12 mini-SWE-agent runs from Aug–Nov 2025, all before the test | | | |
-| CUPAC covariate | a model's per-task prediction of the metric, trained only on those pre-period runs (see below) | | | |
+| v1, Y(v1) | mini-SWE-agent v1.17.2 + GPT-5.2, default effort | 69.0% | $0.27 | 16.3 |
+| v2, Y(v2) | same agent + GPT-5.2, high effort | 71.8% | $0.52 | 19.8 |
+| CUPED covariate | per-task average of the same metric over 12 auxiliary runs: other models and configs (including other GPT models) run with mini-SWE-agent on the same 500 tasks | | | |
+| CUPAC covariate | a model's per-task prediction of the metric, trained only on those auxiliary runs (see below) | | | |
 
 The metrics are `resolved` (0/1, primary), `cost` (USD) and `api_calls` (agent steps).
 
+**Why the auxiliary runs are a valid covariate.** All 14 runs are separate attempts at the same fixed tasks, and nothing carries over from one run to the next, so there is no pre vs post period and the order of the runs does not matter. A covariate X needs two things: it must be **unaffected by treatment**, and it must **correlate with Y**. The other models' runs cannot be affected by GPT-5.2's effort setting, and they correlate with Y because task difficulty is shared across models. In classic CUPED, X is a user's behavior before the experiment; there timing matters, because treatment can change the same user's later behavior.
+
 ## Notebook steps
 
-1. **Potential outcomes.** Compute τ_i = Y_i(v2) − Y_i(v1) for every task, and the realized ATE = mean τ. Assert that all files contain exactly the same 500 task IDs and that there are 12 pre-period runs.
+1. **Potential outcomes.** Compute τ_i = Y_i(v2) − Y_i(v1) for every task, and the realized ATE = mean τ. Assert that all files contain exactly the same 500 task IDs and that there are 12 auxiliary runs.
 2. **Per-task effects.** Count which tasks v2 helps or hurts, and plot the distribution of the cost effect.
-3. **Heterogeneity.** Compute the effect within four task-difficulty groups (CATE). The groups use quartile cut points of the pre-period solve rate, and tasks with tied solve rates stay in the same group.
+3. **Heterogeneity.** Compute the effect within four task-difficulty groups (CATE). The groups use quartile cut points of the auxiliary-run solve rate, and tasks with tied solve rates stay in the same group.
 4. **One simulated A/B test.** Randomly give 250 tasks to v1 and 250 to v2, so each task reveals only one potential outcome. Estimate the effect two ways:
    - **Naive:** a Welch t-test.
    - **CUPED:** θ = Cov(Y, X)/Var(X), pooled over both groups. Then Y_adj = Y − θ(X − mean X), followed by the same Welch t-test.
-   - **CUPAC:** the same adjustment, but X is a model's prediction of the outcome instead of a simple historical average.
+   - **CUPAC:** the same adjustment, but X is a model's prediction of the outcome instead of the simple auxiliary-run average.
    - **ANCOVA:** OLS of Y on [1, D, X] with the CUPED covariate and robust (HC2) SEs.
 5. **Randomization check.** Repeat step 4 for 2,000 random splits, drawn once and reused by every estimator. Measure each estimator's bias, SD, 95% CI coverage and power against the realized ATE.
 6. **Theory check.** Compare the simulated SDs with the Neyman randomization variance, S₀²/n₀ + S₁²/n₁ − S_τ²/N, which needs both potential outcomes. For the adjusted estimators this is an **oracle benchmark**: it is exact for a fixed θ taken from all 500 tasks, while the estimators re-estimate θ in each split.
@@ -40,7 +42,7 @@ A plain A/B test estimates the treatment effect τ from
 
   Yᵢ = β₀ + τDᵢ + εᵢ,  where τ̂ = ΔY = Ȳ_T − Ȳ_C.
 
-Adding a pre-experiment covariate X that predicts Y gives ANCOVA:
+Adding a covariate X that predicts Y and is unaffected by treatment gives ANCOVA:
 
   Yᵢ = β₀ + τDᵢ + βXᵢ + εᵢ,  where τ̂_ANCOVA = ΔY − β̂ΔX.
 
@@ -51,22 +53,22 @@ CUPED makes the same adjustment with a slope θ that ignores treatment:
 Here ΔX = X̄_T − X̄_C is the chance imbalance in the covariate.
 
 - **Same estimator, two slopes.** CUPED and ANCOVA differ only in the slope. CUPED pools θ over both groups, while ANCOVA's β̂ is the within-group slope, controlling for D. With θ = β̂ they are identical. In finite samples the two slopes differ slightly. Under randomization ΔX → 0 and θ − β̂ → 0, so the two estimators are asymptotically equivalent.
-- **Why precision improves.** With the optimal θ, Var(Y_adj) = Var(Y)(1 − ρ²_XY). For example, ρ = 0.6 leaves 64% of the variance. Randomization makes ΔY unbiased on its own, so the adjustment only removes noise and does not fix bias. X must be measured before treatment.
+- **Why precision improves.** With the optimal θ, Var(Y_adj) = Var(Y)(1 − ρ²_XY). For example, ρ = 0.6 leaves 64% of the variance. Randomization makes ΔY unbiased on its own, so the adjustment only removes noise and does not fix bias. X must be unaffected by treatment. Measuring it before treatment is the usual way to guarantee that; here, using other models' runs guarantees it.
 - **Slope heterogeneity.** If the slope of Y on X differs between groups, CUPED and ANCOVA stay consistent but can lose efficiency. With unequal group sizes, ANCOVA can even be less precise than ΔY (Freedman 2008). Lin (2013) fixes this by adding the interaction D × (X − X̄) and using robust (HC) standard errors. That estimator is never less efficient than ΔY asymptotically.
 - **Observational data.** The same regression adjusts for pre-treatment confounders. There, a causal reading needs extra assumptions: conditional exchangeability, overlap and a correct model. In a randomized experiment the role of regression adjustment is precision.
 
 ## CUPAC model
 
-CUPAC (Control Using Predictions As Covariates) replaces CUPED's single covariate with a machine-learning prediction of the outcome from pre-experiment features. The model must never see experiment outcomes. If it did, the adjustment could absorb part of the treatment effect.
+CUPAC (Control Using Predictions As Covariates) replaces CUPED's single covariate with a machine-learning prediction of the outcome from features that treatment cannot affect. The model must never see experiment outcomes. If it did, the adjustment could absorb part of the treatment effect.
 
-- **Features:** the task's metric in each of the 9 oldest pre-period runs, Aug–Nov 2025.
-- **Training target:** the task's average metric in the 3 newest pre-period runs, from Nov 2025.
+- **Features:** the task's metric in each of 9 auxiliary runs (the first 9 in the notebook's list).
+- **Training target:** the task's average metric in the other 3 auxiliary runs.
 - **Models (statsmodels):** a logistic GLM for `resolved`, and OLS on log(1 + y) for `cost` and `api_calls`, back-transformed.
-- **Use:** the fitted prediction for each task is the CUPAC covariate. It is fixed before the A/B test, so it is a valid pre-experiment covariate and needs no cross-fitting.
+- **Use:** the fitted prediction for each task is the CUPAC covariate. The model never sees v1 or v2 outcomes, so the prediction is unaffected by treatment and needs no cross-fitting.
 
 Correlation of each covariate with the outcome, over both potential outcomes:
 
-| Metric | CUPED (historical mean) | CUPAC (model prediction) |
+| Metric | CUPED (auxiliary-run mean) | CUPAC (model prediction) |
 |---|---|---|
 | resolved | 0.729 | 0.744 |
 | cost | 0.594 | 0.604 |
@@ -100,9 +102,9 @@ High effort flips 54 tasks in total, 34 to solved and 20 to failed. The net gain
 
 ### Heterogeneity by task difficulty
 
-The groups use quartile cut points of the pre-period solve rate, with ties kept together, so group sizes are unequal.
+The groups use quartile cut points of the auxiliary-run solve rate, with ties kept together, so group sizes are unequal.
 
-| Group (pre-period solve rate) | Tasks | v1 solve rate | Effect on solve rate (± 95% CI) | Extra cost | Extra calls |
+| Group (auxiliary-run solve rate) | Tasks | v1 solve rate | Effect on solve rate (± 95% CI) | Extra cost | Extra calls |
 |---|---|---|---|---|---|
 | hardest (≤ 0.25) | 136 | 0.140 | +0.029 ± 0.061 | $0.393 | 5.21 |
 | hard (0.25–0.67] | 117 | 0.786 | +0.043 ± 0.073 | $0.295 | 3.77 |
@@ -176,12 +178,12 @@ Over the same 2,000 splits as above, compared with the oracle Neyman SD:
 
 CUPED and ANCOVA estimates correlate at 0.9996 or more across splits, so in practice they are the same estimator.
 
-Lin's theoretical SD equals CUPED's to 4 decimals. The v1 and v2 slopes are almost equal here, so the interaction has nothing to fix. It would matter if high effort changed how strongly a task's history predicts its outcome.
+Lin's theoretical SD equals CUPED's to 4 decimals. The v1 and v2 slopes are almost equal here, so the interaction has nothing to fix. It would matter if high effort changed how strongly a task's auxiliary-run average predicts its outcome.
 
 **Asserts passed:**
 - Net solved flips equal ATE × 500.
 - On the single split, both identities hold exactly: τ̂_CUPED = ΔY − θΔX and τ̂_ANCOVA = ΔY − β̂ΔX.
-- All files have the same 500 task IDs, and there are 12 pre-period runs.
+- All files have the same 500 task IDs, and there are 12 auxiliary runs.
 - For CUPED, ANCOVA and Lin, the simulated SD is within 5% of the oracle Neyman SD, all three are unbiased, and CUPED and ANCOVA correlate above 0.99 across splits. The largest gap is 4.2%, for Lin on resolved.
 - The simulated SDs match the oracle Neyman SDs within 5% for all 4 estimators and all 3 metrics. The largest gap is 4.3%, for resolved with CUPAC, which is close to the limit.
 - All estimators are unbiased, within 3 Monte Carlo SEs.
@@ -211,7 +213,7 @@ Lin's theoretical SD equals CUPED's to 4 decimals. The v1 and v2 slopes are almo
 ## Takeaways
 
 - **CUPED is unbiased and much tighter.** Across 2,000 simulated A/B tests, all estimators center on the realized ATE. CUPED's SD is 24–37% smaller than naive.
-- **CUPAC adds a little.** Its SD is a further 3–6% smaller than CUPED's: 0.0240 vs 0.0247 for resolved, and 0.550 vs 0.586 for api_calls. Power for resolved rises from 13.2% to 14.5%. The gain is small because the historical average already captures most of the predictable task difficulty. CUPAC pays off more with richer features, such as issue text, repository or patch size, which this data does not include.
+- **CUPAC adds a little.** Its SD is a further 3–6% smaller than CUPED's: 0.0240 vs 0.0247 for resolved, and 0.550 vs 0.586 for api_calls. Power for resolved rises from 13.2% to 14.5%. The gain is small because the auxiliary-run average already captures most of the predictable task difficulty. CUPAC pays off more with richer features, such as issue text, repository or patch size, which this data does not include.
 - **The Welch CI is conservative.** Coverage runs 96–98%, not 95%. Welch's SE ignores the −S_τ²/N term, the variance of the per-task effects, and that term can only be estimated when both potential outcomes are observed, as they are here.
 - **The quality gain is small relative to noise.** Even with CUPED, a 250-vs-250 test detects the +2.8-point gain only 13% of the time. Most of the gain is cancelled by tasks that high effort breaks (20 of the 54 flips).
 - **The cost effect is unambiguous.** It is detected in 100% of the simulated tests.
@@ -221,6 +223,6 @@ Lin's theoretical SD equals CUPED's to 4 decimals. The v1 and v2 slopes are almo
 
 - **Realized vs expected effect.** There is one run per task per version and agent runs are stochastic, so the realized ATE and the 2×2 flips include run-to-run noise. The expected effect of high effort would need repeated runs per task.
 - **Simulated assignment.** The A/B tests are simulated random assignments on the fixed 500-task benchmark, not a live deployment experiment.
-- The covariates average runs from different models. They work because task difficulty is shared across agents.
+- The covariates average runs from different models. They work because task difficulty is shared across agents, and they stay valid because GPT-5.2's effort setting cannot affect other models' runs.
 - The CUPAC model is deliberately simple, using GLM and OLS from statsmodels in line with this project's library rules. A gradient-boosted model with richer features could do better.
 - **Power curve.** Panel (d) is a superpopulation approximation. It uses the per-task SD implied by each simulated SD.
