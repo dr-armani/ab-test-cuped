@@ -21,6 +21,30 @@ The metrics are `resolved` (0/1, primary), `cost` (USD) and `api_calls` (agent s
 
 **Why the auxiliary runs are a valid covariate.** All 14 runs are separate attempts at the same fixed tasks, and nothing carries over from one run to the next, so there is no pre vs post period and the order of the runs does not matter. A covariate X needs two things: it must be **unaffected by treatment**, and it must **correlate with Y**. The other models' runs cannot be affected by GPT-5.2's effort setting, and they correlate with Y because task difficulty is shared across models. In classic CUPED, X is a user's behavior before the experiment; there timing matters, because treatment can change the same user's later behavior.
 
+## Experimental design
+
+```mermaid
+flowchart TD
+    subgraph DATA["Real data: 500 SWE-bench Verified tasks"]
+        AUX["12 auxiliary runs<br/>(other models, same tasks)<br/>→ covariates X"]
+        Y0["v1 run: GPT-5.2, default effort<br/>→ Y(v1) for every task"]
+        Y1["v2 run: GPT-5.2, high effort<br/>→ Y(v2) for every task"]
+    end
+    Y0 --> TRUTH["Truth: τᵢ = Yᵢ(v2) − Yᵢ(v1)<br/>realized ATE = mean τᵢ"]
+    Y1 --> TRUTH
+    DATA --> SPLIT["Random split of the 500 tasks<br/>250 to v1, 250 to v2"]
+    SPLIT --> OBS["Observed A/B data<br/>one outcome per task: Y(v1) if in v1, Y(v2) if in v2<br/>+ X and D (arm)"]
+    OBS --> EST["10 estimators of the ATE<br/>naive · ANCOVA-1/12 · CUPED-1/12 · Lin-1/12<br/>CUPAC-GLM/XGB/RF (cross-fitted)"]
+    EST --> REP{"Repeat for 2,000<br/>random splits<br/>(same splits for all)"}
+    REP -->|next split| SPLIT
+    REP --> CMP["Compare with the truth<br/>bias · SD · 95% CI coverage · power"]
+    TRUTH --> CMP
+    TRUTH --> NEY["Oracle Neyman SD<br/>(needs both outcomes)"]
+    NEY --> CMP
+```
+
+Each task has both potential outcomes, so the true effect is known. Each simulated A/B test hides one outcome per task, as a real test would, and every estimator is scored against that truth on the same 2,000 splits. Split 0 is also reported on its own as "the single A/B test".
+
 ## Notebook steps
 
 1. **Potential outcomes.** Compute τ_i = Y_i(v2) − Y_i(v1) for every task, and the realized ATE = mean τ. Assert that all files contain exactly the same 500 task IDs and that there are 12 auxiliary runs.
