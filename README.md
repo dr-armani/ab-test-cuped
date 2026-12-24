@@ -1,4 +1,4 @@
-# Counterfactual evaluation of an AI agent change, with CUPED and CUPAC, on real SWE-bench data
+# Counterfactual evaluation of an AI agent change, with ANCOVA, CUPED and CUPAC, on real SWE-bench data
 
 `ab_test_cuped.ipynb` asks a real agent-eval question: **does switching GPT-5.2 to high reasoning effort make a coding agent better, and what does it cost?**
 
