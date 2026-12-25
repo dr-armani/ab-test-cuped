@@ -255,7 +255,7 @@ For every method, Bonferroni and BH across the 3 metrics reject for cost and api
 <p align="center">
   <img src="figures/plot_d.png" width="100%" alt="(d) Power vs tasks per version">
 </p>
-<p align="center"><b>(d)</b> Power of the 10 methods (12-covariate versions dashed) to detect the +2.8-point gain vs tasks per version. This is a <b>superpopulation approximation</b>: the benchmark has only 500 tasks, so the curve beyond 250 per version assumes new tasks drawn from the same distribution.</p>
+<p align="center"><b>(d)</b> Power of the 10 methods (12-covariate versions dashed) to detect the +2.8-point gain vs tasks per version. Power is P(95% CI excludes 0), computed from each method's simulated SD and its average CI half-width, both scaled by 1/√(tasks). At 250 tasks it matches the simulated power within Monte Carlo error (asserted). This is a <b>superpopulation approximation</b>: the benchmark has only 500 tasks, so the curve beyond 250 per version assumes new tasks drawn from the same distribution.</p>
 </br></br>
 
 <p align="center">
@@ -305,4 +305,4 @@ For every method, Bonferroni and BH across the 3 metrics reject for cost and api
 - The covariates average runs from different models. They work because task difficulty is shared across agents, and they stay valid because GPT-5.2's effort setting cannot affect other models' runs.
 - The CUPAC models use default-like settings with no tuning, and only the 12 runs as features. Richer features, such as issue text, repository or patch size, could change the ranking.
 - **12-covariate theory.** The fixed-slope oracle is only a lower bound for the 12-covariate methods, so their SD check is one-sided.
-- **Power curve.** Panel (d) is a superpopulation approximation. It uses the per-task SD implied by each simulated SD.
+- **Power curve.** Panel (d) is a superpopulation approximation. An earlier version plugged the simulated SD into a standard t-test power formula, which assumes the test's SE equals that SD. Here the SE is larger (the Welch and HC2 SEs ignore the −S_τ²/N term, so the CIs are conservative), which overstated power at 250 tasks (11–25% vs the simulated 9–15%). The curve now uses each method's own CI cutoff, so it matches the simulations.
