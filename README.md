@@ -290,7 +290,7 @@ For every method, Bonferroni and BH across the 3 metrics reject for cost and api
 </br></br>
 ## Takeaways
 
-- **Adjustment pays.** Every method centers on the realized ATE, and every adjusted method is much tighter than naive: CUPED-1's SD is 24–37% smaller.
+- **Adjustment pays.** Every method except CUPED-12 centers on or very near the realized ATE, and every adjusted method is much tighter than naive: CUPED-1's SD is 24–37% smaller.
 - **12 covariates beat 1.** Giving each auxiliary run its own slope cuts ANCOVA's SD a further 7–11% (resolved 0.0224 vs 0.0247, api_calls 0.524 vs 0.587).
 - **Use regression, not CUPED, with many covariates.** CUPED-12 has the smallest SD but a real bias (−0.093 calls, −$0.009), because its θ ignores D. ANCOVA-12 gets almost the same precision without that bias. Lin-12 is slightly noisier than ANCOVA-12 here: with a 50/50 split and similar slopes in both arms, its 12 extra slopes only add noise.
 - **CUPAC does not beat linear regression here.** The best CUPAC (random forest) matches ANCOVA-12 on resolved and is about 4% noisier on cost and api_calls. XGBoost is the weakest: about as noisy as CUPED-1, and worse for cost. With 500 tasks and 12 similar, roughly linear features, there is little nonlinearity for trees to find, and cross-fitting trains each model on only 250 tasks.
