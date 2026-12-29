@@ -74,7 +74,8 @@ Each task has both potential outcomes, so the true effect is known (for cost per
 6. **Randomization check.** Repeat step 5 for 2,000 random splits, drawn once and reused by every method. Measure bias, SD, 95% CI coverage and power against the realized ATE.
 7. **Theory check.** Compare the simulated SDs with the oracle Neyman SD, S₀²/n₀ + S₁²/n₁ − S_τ²/N, computed from both potential outcomes with slopes fixed at their population values. CUPAC has no fixed covariate, so it has no oracle. For cost per solved issue the oracle uses the linearized potential outcomes, so it is the delta-method Neyman SD.
 8. **Regression identities.** On the single split, check τ̂_CUPED = ΔY − ΔXᵀθ and τ̂_ANCOVA = ΔY − ΔXᵀβ̂, for 1 and 12 covariates.
-9. **Multiple testing.** For each method, apply Bonferroni and BH (α = 0.05) across the 4 metrics on the single A/B test.
+9. **A/A test.** Put GPT-5.2 default effort in both arms, so every task's true effect is exactly 0, and rerun all 10 methods on the same 2,000 splits. Report each method's false-positive rate at α = 0.05 and check that its p-values are uniform.
+10. **Multiple testing.** For each method, apply Bonferroni and BH (α = 0.05) across the 4 metrics on the single A/B test.
 
 ## Theory: CUPED is regression adjustment
 
@@ -125,7 +126,7 @@ Correlation of the covariates with the outcome, over both potential outcomes:
 ## Files
 
 - `ab_test_cuped.ipynb`: the executed notebook. Every line of code has a comment.
-- `figures/plot_a.png` … `figures/plot_j.png`: the notebook's ten plots, saved by the notebook at 200 dpi.
+- `figures/plot_a.png` … `figures/plot_l.png`: the notebook's twelve plots, saved by the notebook at 200 dpi.
 - `requirements.txt`: pinned package versions.
 
 ## Run
@@ -135,7 +136,7 @@ pip install -r requirements.txt
 jupyter nbconvert --to notebook --execute --inplace ab_test_cuped.ipynb
 ```
 
-This needs internet access. `requirements.txt` pins the versions used for the run (Python 3.13): numpy 2.5.3, scipy 1.18.1, statsmodels 0.15.0, pandas 3.0.5, matplotlib 3.11.2, scikit-learn 1.10.0 and xgboost 3.5.0. The run takes about 10 minutes on 4 CPU cores, mostly for the CUPAC models in the 2,000 simulated tests.
+This needs internet access. `requirements.txt` pins the versions used for the run (Python 3.13): numpy 2.5.3, scipy 1.18.1, statsmodels 0.15.0, pandas 3.0.5, matplotlib 3.11.2, scikit-learn 1.10.0 and xgboost 3.5.0. The run takes about 20 minutes on 4 CPU cores, mostly for the CUPAC models in the 2,000 simulated A/B tests and the 2,000 A/A tests.
 
 ## Results
 
@@ -235,6 +236,27 @@ SD is the spread of the estimate across splits (lower is better). The oracle is 
 
 **CUPED-12's bias** matches the theory in the Theory section: −0.0927 for api_calls against the constant-effect approximation −ATE · 12/499 = −0.0840, −0.0088 for cost against −0.0060, and −0.0113 for cost per solved issue against −0.0080 (these effects vary more across tasks). ANCOVA-12 also has a small finite-sample bias for cost (−$0.003, 13% of its SD) and cost per solved issue (−$0.003, 9% of its SD). Lin-12 and all 1-covariate methods show no detectable bias.
 
+### A/A test: false-positive rates (true effect = 0)
+
+GPT-5.2 default effort is in both arms, on the same 2,000 splits. The coverage check above cannot show an SE that is too small, because effect heterogeneity makes the SEs conservative there. In an A/A test every task's effect is exactly 0, so that cushion is gone. A valid method rejects 5% of the time; the Monte Carlo SE of that rate is 0.49 percentage points.
+
+Share of A/A tests with p < 0.05:
+
+| Method | resolved | cost | api_calls | cost_per_solved |
+|---|---|---|---|---|
+| naive | 5.4% | 5.0% | 5.0% | 4.4% |
+| ANCOVA-1 | 5.4% | 5.3% | 5.2% | 4.5% |
+| ANCOVA-12 | 5.7% | 4.9% | 5.0% | 4.5% |
+| CUPED-1 | 5.3% | 5.3% | 5.2% | 4.2% |
+| CUPED-12 | 5.6% | 4.8% | 5.4% | 4.5% |
+| Lin-1 | 5.4% | 5.4% | 5.2% | 4.6% |
+| Lin-12 | 5.8% | 4.9% | 5.1% | 5.1% |
+| CUPAC-GLM | 5.7% | 5.0% | 5.0% | 4.4% |
+| CUPAC-XGB | 5.9% | 4.8% | 5.5% | 4.8% |
+| CUPAC-RF | 5.5% | 4.8% | 5.1% | 4.8% |
+
+**Every method holds its 5% size.** All 40 rates are within 2 Monte Carlo SEs of 5% (range 4.2–5.9%), including CUPAC and the 12-covariate methods, so their narrower CIs are not bought with false positives. Every method's average estimate is within 2 Monte Carlo SEs of 0. CUPED-12 is unbiased here: its bias in the A/B test comes from the treatment effect leaking into θ, and in an A/A test there is no effect to leak. The p-values are also close to uniform (figure l). For `resolved`, naive p-values come in discrete steps because the outcome is 0/1, so a uniformity test on them is not meaningful.
+
 ### The single simulated A/B test (split 0)
 
 | Method | resolved est [95% CI] | p | cost est [95% CI] | p | api_calls est [95% CI] | p |
@@ -275,6 +297,7 @@ For every method, Bonferroni and BH across the 4 metrics reject for cost, api_ca
 - Naive and all 1-covariate methods (including the three CUPACs): unbiased within 3 Monte Carlo SEs. Where an oracle exists, the simulated SD is within 5% of it.
 - 12-covariate methods: the simulated SD is above the oracle, as it must be with estimated slopes. Their gaps and biases are reported above, not asserted away.
 - CUPED-k and ANCOVA-k estimates correlate above 0.99 across splits, for k = 1 and 12.
+- A/A test: every method's average estimate is within 3 Monte Carlo SEs of 0 (swapping the arms flips every estimate, so all are centered on 0), and the naive Welch test's false-positive rate is within 3 Monte Carlo SEs of 5% for all 4 metrics.
 - On the single split, τ̂_CUPED = ΔY − ΔXᵀθ and τ̂_ANCOVA = ΔY − ΔXᵀβ̂ hold exactly for 1 and 12 covariates.
 
 ## Plots
@@ -330,12 +353,23 @@ For every method, Bonferroni and BH across the 4 metrics reject for cost, api_ca
 </p>
 <p align="center"><b>(j)</b> Correlation with Y of each auxiliary run alone, their average, and their best linear combination (in-sample). Single runs range from about 0.1 to 0.7; combining them is what makes the covariates strong.</p>
 </br></br>
+<p align="center">
+  <img src="figures/plot_k.png" width="100%" alt="(k) A/A false-positive rates">
+</p>
+<p align="center"><b>(k)</b> A/A test: each method's false-positive rate at α = 0.05, with the nominal 5% and a ±3 Monte Carlo SE band. Every method is inside the band for all four metrics.</p>
+</br></br>
+<p align="center">
+  <img src="figures/plot_l.png" width="100%" alt="(l) A/A p-value calibration">
+</p>
+<p align="center"><b>(l)</b> A/A test: share of tests with p < α against α. Lines on the diagonal mean exactly calibrated p-values. The naive line for resolved is a staircase because that outcome is 0/1.</p>
+</br></br>
 ## Takeaways
 
 - **Adjustment pays.** Every method except CUPED-12 centers on or very near the realized ATE, and every adjusted method is much tighter than naive: CUPED-1's SD is 24–37% smaller.
 - **12 covariates beat 1.** Giving each auxiliary run its own slope cuts ANCOVA's SD a further 7–11% (resolved 0.0224 vs 0.0247, api_calls 0.524 vs 0.587).
 - **Use regression, not CUPED, with many covariates.** CUPED-12 has the smallest SD but a real bias (−0.093 calls, −$0.009 cost, −$0.011 per solved issue), because its θ ignores D. ANCOVA-12 gets almost the same precision without that bias. Lin-12 is slightly noisier than ANCOVA-12 here: with a 50/50 split and similar slopes in both arms, its 12 extra slopes only add noise.
 - **CUPAC does not beat linear regression here.** The best CUPAC (random forest) matches ANCOVA-12 on resolved and is about 4–5% noisier on cost, api_calls and cost per solved issue. XGBoost is the weakest: about as noisy as CUPED-1, and worse for cost and cost per solved issue. With 500 tasks and 12 similar, roughly linear features, there is little nonlinearity for trees to find, and cross-fitting trains each model on only 250 tasks.
+- **No method trades validity for precision.** In the A/A test every method, including CUPAC and the 12-covariate methods, rejects 4.2–5.9% of the time at α = 0.05.
 - **The Welch CI is conservative.** Coverage runs 96–99%, not 95%. Welch's SE ignores the −S_τ²/N term, which can only be estimated when both potential outcomes are observed, as they are here.
 - **The quality gain is small relative to noise.** Even the best method detects the +2.8-point gain only about 15% of the time with 250 tasks per arm. The cost and cost-per-solved effects are detected in 100% of tests.
 - **High effort nearly doubles the cost per solved issue** ($0.39 → $0.72). Each extra solved issue costs $8.95 net, and every method detects the increase.
